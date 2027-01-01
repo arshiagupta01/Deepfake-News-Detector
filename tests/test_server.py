@@ -87,6 +87,23 @@ class FactCheckTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 502)
 
 
+class PublicDemoRateLimitTests(unittest.TestCase):
+    def setUp(self):
+        with server._public_api_request_lock:
+            server._public_api_request_times.clear()
+
+    def test_request_budget_rejects_excess_and_recovers_after_window(self):
+        for index in range(server._PUBLIC_API_REQUEST_LIMIT):
+            self.assertTrue(server._allow_public_api_request(now=float(index)))
+
+        self.assertFalse(server._allow_public_api_request(now=29.5))
+        self.assertTrue(
+            server._allow_public_api_request(
+                now=server._PUBLIC_API_WINDOW_SECONDS + 1
+            )
+        )
+
+
 class NewsSearchTests(unittest.TestCase):
     def test_ignores_invalid_and_missing_article_urls(self):
         response = Mock()

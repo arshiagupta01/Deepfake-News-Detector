@@ -1,3 +1,12 @@
+---
+title: Signal Fake News Detector
+emoji: 🔎
+colorFrom: green
+colorTo: yellow
+sdk: docker
+app_port: 7860
+---
+
 # Signal / Fake News Detector
 
 A local evidence-grounded machine-learning demo. It retrieves live news headlines from GDELT, searches Wikipedia for passages related to a user-submitted claim, then uses a pretrained natural-language-inference (NLI) model to compare each passage with the claim. It displays the model's per-passage signals and links to the sources. It can also search publisher fact-check reviews.
@@ -19,7 +28,7 @@ Open <http://127.0.0.1:8000>. Live news search uses the public GDELT DOC API; cl
 
 On Windows, the default PyTorch install is CPU-only. If using a GPU, install the PyTorch build compatible with your CUDA setup using the official PyTorch selector before starting the server.
 
-The app has no user authentication or multi-user abuse controls and is intended to remain local/private. Do not expose it directly to the internet. Queries are sent to external providers; do not submit private or sensitive text.
+The app has no user authentication. Its small-demo API request cap is shared by all visitors and is not sufficient protection for a high-traffic public service. Queries are sent to external providers; do not submit private or sensitive text.
 
 ## Publisher fact-check reviews
 
@@ -32,6 +41,12 @@ $env:GOOGLE_FACT_CHECK_API_KEY = "YOUR_API_KEY"
 ```
 
 Restrict the key to the Fact Check Tools API. Do not commit the key. Google returns publisher-created reviews and ratings. The app only summarizes a rating as supporting or contradicting when at least two distinct publishers reviewed an exact normalized claim-text match and their recognized ratings agree. Conflicts, ambiguous ratings, one-source results, and non-exact matches produce no assessment. This is a conservative summary of publisher opinions, not independent verification or a guarantee of truth; open each cited review. The related-text score is not a relevance, truth, or model-confidence score.
+
+## Public demo deployment (Hugging Face Spaces)
+
+This repository can run as a Docker Space. Create a public Space with the Docker SDK and use this repository's files. The container listens on port 7860, runs CPU-only PyTorch, and caps shared API POST traffic at 30 requests per minute per running Space process. This simple shared limit is intended for a small supervisor demo, not protection for a high-traffic public service.
+
+If you have Google Fact Check Tools API access, add `GOOGLE_FACT_CHECK_API_KEY` under the Space's Settings → Variables and secrets. Keep it as a secret; do not put it in this repository. Without it, the app only creates a public Fact Check Explorer link. The NLI model downloads on first use and needs internet access and sufficient Space memory.
 
 ## Validate
 

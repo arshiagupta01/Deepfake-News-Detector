@@ -4,14 +4,19 @@ import logging
 import os
 import re
 import threading
+from collections import deque
 from pathlib import Path
 from difflib import SequenceMatcher
+from time import monotonic
 from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 import requests
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.requests import Request
+from starlette.responses import Response
 
 ROOT = Path(__file__).resolve().parent
 GDELT_API_URL = "https://api.gdeltproject.org/api/v2/doc/doc"
@@ -44,6 +49,36 @@ _nli_tokenizer = None
 _nli_model = None
 _nli_device = None
 _nli_error = False
+_PUBLIC_API_REQUEST_LIMIT = 30
+_PUBLIC_API_WINDOW_SECONDS = 60
+_public_api_request_times: deque[float] = deque()
+_public_api_request_lock = threading.Lock()
+
+
+def _allow_public_api_request(now: float | None = None) -> bool:
+    current_time = monotonic() if now is None else now
+    window_start = current_time - _PUBLIC_API_WINDOW_SECONDS
+    with _public_api_request_lock:
+        while _public_api_request_times and _public_api_request_times[0] <= window_start:
+            _public_api_request_times.popleft()
+        if len(_public_api_request_times) >= _PUBLIC_API_REQUEST_LIMIT:
+            return False
+        _public_api_request_times.append(current_time)
+    return True
+
+
+@app.middleware("http")
+async def limit_public_api_requests(
+    request: Request,
+    call_next: RequestResponseEndpoint,
+) -> Response:
+    if request.url.path.startswith("/api/") and request.method == "POST":
+        if not _allow_public_api_request():
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "The shared demo is busy. Please wait a minute and try again."},
+            )
+    return await call_next(request)
 
 
 @app.get("/")
