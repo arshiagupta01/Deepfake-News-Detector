@@ -15,6 +15,7 @@ const factCheckBadge = document.querySelector("#fact-check-badge");
 const factCheckModelState = document.querySelector("#fact-check-model-state");
 const mlBadge = document.querySelector("#ml-badge");
 const mlModelState = document.querySelector("#ml-model-state");
+let staticPreviewMode = false;
 
 async function requestApi(path, body) {
   const response = await fetch(path, {
@@ -66,15 +67,23 @@ async function checkSourceStatus() {
       ? "NEWS SOURCE CONFIGURED · FACT-CHECK API READY"
       : "NEWS SOURCE CONFIGURED · PUBLIC FACT-CHECK FALLBACK";
   } catch {
-    statusText.textContent = "START LOCAL SERVER";
-    newsBadge.textContent = "GDELT · SERVER REQUIRED";
-    factCheckBadge.textContent = "GOOGLE · SERVER REQUIRED";
+    staticPreviewMode = true;
+    statusText.textContent = "STATIC PREVIEW · BACKEND FEATURES OFFLINE";
+    newsBadge.textContent = "GDELT · BACKEND NOT DEPLOYED";
+    factCheckBadge.textContent = "GOOGLE · PUBLIC LINK ONLY";
     document.querySelector("#fact-check-availability").textContent =
-      "Start the local server to check publisher review search availability.";
-    mlBadge.textContent = "NLI · SERVER REQUIRED";
-    newsModelState.lastChild.textContent = " Start the local Python server";
-    mlModelState.lastChild.textContent = " Start the local Python server";
-    factCheckModelState.lastChild.textContent = " Start the local Python server";
+      "This hosted preview cannot fetch publisher reviews. The button below creates a public Fact Check Explorer link; live news search and AI comparison require the Python backend.";
+    mlBadge.textContent = "NLI · BACKEND NOT DEPLOYED";
+    newsModelState.lastChild.textContent = " Requires the Python backend";
+    mlModelState.lastChild.textContent = " Disabled in static preview";
+    factCheckModelState.lastChild.textContent = " Public search link only";
+    newsQuery.disabled = true;
+    newsSearchButton.disabled = true;
+    verifyButton.disabled = true;
+    newsResultCount.textContent = "PREVIEW ONLY";
+    newsArticleList.replaceChildren();
+    showEmpty(newsArticleList, "Live news search is unavailable in this static preview.");
+    analyzeButton.querySelector("span").textContent = "Create public Fact Check Explorer link";
   }
 }
 
@@ -419,6 +428,22 @@ async function analyzeClaim() {
   }
   if (text.length < 8) {
     showRequestError(analysisResult, "Enter at least 8 characters to search fact-check reviews.");
+    return;
+  }
+
+  if (staticPreviewMode) {
+    renderFactChecks({
+      query: text,
+      results: [],
+      result_count: 0,
+      fallback: true,
+      evidence_verdict: {
+        status: "unavailable",
+        independent_publishers: 0
+      },
+      search_url: `https://toolbox.google.com/factcheck/explorer/search/${encodeURIComponent(text)}`,
+      disclaimer: "This static preview did not fetch fact-check results. Review the external search results and original publisher evidence yourself."
+    });
     return;
   }
 
