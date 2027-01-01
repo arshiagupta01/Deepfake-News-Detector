@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import importlib.util
+import logging
 import os
 import re
 import threading
 from pathlib import Path
-from typing import Literal
+from difflib import SequenceMatcher
 from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, HTTPException
@@ -14,139 +14,36 @@ from pydantic import BaseModel, Field
 import requests
 
 ROOT = Path(__file__).resolve().parent
-GENERATOR_ID = "openai-community/gpt2"
-CLASSIFIER_ID = "jy46604790/Fake-News-Bert-Detect"
+GDELT_API_URL = "https://api.gdeltproject.org/api/v2/doc/doc"
 FACT_CHECK_API_URL = "https://factchecktools.googleapis.com/v1alpha1/claims:search"
-
-SETTINGS = {
-    "cloud-harbor": "Cloud Harbor",
-    "mosslight": "Mosslight Valley",
-    "bellwether": "Bellwether Bay",
-    "starling": "Starling Station",
-}
-THEME_PREFIXES = {
-    "curiosity": ["discover a tiny", "map a new", "find a hidden"],
-    "community": ["build a community", "open a tiny", "plant a small"],
-    "culture": ["paint a mural", "host a concert", "create an outdoor"],
-}
-BLOCKED_GENERATION_TERMS = re.compile(
-    r"\b(president|election|politician|government|war|attack|bomb|shooting|"
-    r"crime|murder|death|dead|deadly|honor|honour|memorial|vaccine|cure|"
-    r"disease|outbreak|scandal|crisis|man|woman|boy|girl|child|children|"
-    r"person|people|human|hero|heroes|villain|villains|blue-eyed|"
-    r"stock|investment|breaking news|real news|missing|lost|loved ones|"
-    r"shipmate|honour|mourn|"
-    r"future|city|plan|book|real|imaginary|fictional)\b",
-    re.IGNORECASE,
+WIKIPEDIA_API_URL = "https://en.wikipedia.org/w/api.php"
+WIKIPEDIA_USER_AGENT = (
+    "SignalSourceLab/0.1 (https://github.com/arshiagupta01/Deepfake-News-Detector)"
 )
-LOW_QUALITY_GENERATION_PATTERNS = re.compile(
-    r"\b(fictional story|do not describe|is not about|there are no words|"
-    r"first known town|never again|the future is|it reads|the place where|"
-    r"all things are|except for one thing|a real life|in a realistic)\b",
-    re.IGNORECASE,
-)
-INCOMPLETE_ENDING = re.compile(
-    r"\b(a|an|the|of|to|for|in|on|with|by|their|its|his|her|my|your|"
-    r"favorite|new|old|tiny|life-size|about|from|into|under|over|after|"
-    r"before|and|or|but|sometimes|often|especially|hilarious|colorful|"
-    r"beautiful|wonderful|interesting|surprising)\s*$",
-    re.IGNORECASE,
-)
-COMMON_SENTENCE_STARTERS = {
-    "a", "an", "the", "in", "on", "at", "by", "their", "its", "one",
-    "small", "tiny", "local", "new", "old",
-}
+NLI_MODEL_ID = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
+NLI_MODEL_REVISION = "6f5cf0a2b59cabb106aca4c287eed12e357e90eb"
 
-app = FastAPI(title="Signal / Fiction Lab", docs_url=None, redoc_url=None)
+app = FastAPI(title="Signal / Fake News Detector", docs_url=None, redoc_url=None)
+logger = logging.getLogger(__name__)
 
 
-class GenerateRequest(BaseModel):
-    setting: Literal["cloud-harbor", "mosslight", "bellwether", "starling"]
-    theme: Literal["curiosity", "community", "culture"]
+class NewsSearchRequest(BaseModel):
+    query: str = Field(min_length=3, max_length=200)
 
 
 class FactCheckRequest(BaseModel):
     text: str = Field(min_length=8, max_length=240)
 
 
-class ClassifyRequest(BaseModel):
-    text: str = Field(min_length=8, max_length=240)
+class VerifyRequest(BaseModel):
+    claim: str = Field(min_length=8, max_length=240)
 
 
-_generator_lock = threading.Lock()
-_classifier_lock = threading.Lock()
-_generator = None
-_generator_tokenizer = None
-_classifier = None
-_model_states = {
-    "generator": {"loaded": False, "error": None},
-    "classifier": {"loaded": False, "error": None},
-}
-
-
-def _load_generator():
-    global _generator, _generator_tokenizer
-    if _generator is not None:
-        return _generator, _generator_tokenizer
-
-    with _generator_lock:
-        if _generator is not None:
-            return _generator, _generator_tokenizer
-        try:
-            from transformers import AutoModelForCausalLM, AutoTokenizer
-
-            tokenizer = AutoTokenizer.from_pretrained(GENERATOR_ID)
-            tokenizer.pad_token = tokenizer.eos_token
-            model = AutoModelForCausalLM.from_pretrained(GENERATOR_ID)
-            model.eval()
-            _generator_tokenizer = tokenizer
-            _generator = model
-            _model_states["generator"] = {"loaded": True, "error": None}
-        except Exception as exc:
-            _model_states["generator"] = {"loaded": False, "error": str(exc)}
-            raise
-
-    return _generator, _generator_tokenizer
-
-
-def _load_classifier():
-    global _classifier
-    if _classifier is not None:
-        return _classifier
-
-    with _classifier_lock:
-        if _classifier is not None:
-            return _classifier
-        try:
-            from transformers import pipeline
-
-            _classifier = pipeline(
-                "text-classification",
-                model=CLASSIFIER_ID,
-                tokenizer=CLASSIFIER_ID,
-                device=-1,
-            )
-            _model_states["classifier"] = {"loaded": True, "error": None}
-        except Exception as exc:
-            _model_states["classifier"] = {"loaded": False, "error": str(exc)}
-            raise
-
-    return _classifier
-
-
-def _model_unavailable(stage: str) -> HTTPException:
-    state = _model_states[stage]
-    dependencies_installed = bool(
-        importlib.util.find_spec("torch") and importlib.util.find_spec("transformers")
-    )
-    detail = (
-        "The model could not be loaded. Check your internet connection and model cache."
-        if dependencies_installed
-        else "Install the dependencies, then restart the app."
-    )
-    if state["error"]:
-        detail = f"{detail} Details: {state['error'][:240]}"
-    return HTTPException(status_code=503, detail=detail)
+_nli_lock = threading.Lock()
+_nli_tokenizer = None
+_nli_model = None
+_nli_device = None
+_nli_error = False
 
 
 @app.get("/")
@@ -166,20 +63,12 @@ def frontend_script():
 
 @app.get("/api/status")
 def status():
-    dependencies_installed = bool(
-        importlib.util.find_spec("torch") and importlib.util.find_spec("transformers")
-    )
     return {
-        "dependencies_installed": dependencies_installed,
-        "generator": {
-            "id": GENERATOR_ID,
-            "loaded": _model_states["generator"]["loaded"],
-            "error": bool(_model_states["generator"]["error"]),
-        },
-        "classifier": {
-            "id": CLASSIFIER_ID,
-            "loaded": _model_states["classifier"]["loaded"],
-            "error": bool(_model_states["classifier"]["error"]),
+        "news_search": {"provider": "GDELT DOC API"},
+        "ml_verification": {
+            "model": NLI_MODEL_ID,
+            "loaded": _nli_model is not None,
+            "error": _nli_error,
         },
         "fact_check_search": {
             "provider": "Google Fact Check Explorer",
@@ -188,112 +77,290 @@ def status():
     }
 
 
-@app.post("/api/generate")
-def generate(request: GenerateRequest):
+def _load_nli_model():
+    global _nli_tokenizer, _nli_model, _nli_device, _nli_error
+    if _nli_model is not None:
+        return _nli_tokenizer, _nli_model, _nli_device
+
+    with _nli_lock:
+        if _nli_model is not None:
+            return _nli_tokenizer, _nli_model, _nli_device
+        try:
+            import torch
+            from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            tokenizer = AutoTokenizer.from_pretrained(
+                NLI_MODEL_ID,
+                revision=NLI_MODEL_REVISION,
+                use_fast=True,
+            )
+            model = AutoModelForSequenceClassification.from_pretrained(
+                NLI_MODEL_ID,
+                revision=NLI_MODEL_REVISION,
+                use_safetensors=True,
+            )
+            model.to(device)
+            model.eval()
+            _nli_tokenizer = tokenizer
+            _nli_model = model
+            _nli_device = device
+            _nli_error = False
+        except Exception:
+            _nli_error = True
+            logger.exception("Failed to load the claim-evidence NLI model")
+            raise HTTPException(
+                status_code=503,
+                detail="The ML evidence model could not be loaded. Check model dependencies, internet access, and available memory.",
+            ) from None
+
+    return _nli_tokenizer, _nli_model, _nli_device
+
+
+def _retrieve_wikipedia_evidence(claim: str) -> list[dict[str, str]]:
+    try:
+        response = requests.get(
+            WIKIPEDIA_API_URL,
+            params={
+                "action": "query",
+                "generator": "search",
+                "gsrsearch": claim,
+                "gsrnamespace": 0,
+                "gsrlimit": 5,
+                "prop": "extracts|info",
+                "explaintext": 1,
+                "exchars": 1200,
+                "exlimit": 5,
+                "inprop": "url",
+                "format": "json",
+                "formatversion": 2,
+            },
+            headers={"User-Agent": WIKIPEDIA_USER_AGENT},
+            timeout=15,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except requests.HTTPError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Wikipedia rejected the evidence search. Try again later.",
+        ) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Wikipedia could not be reached for evidence. Try again later.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Wikipedia returned an unreadable evidence response.",
+        ) from exc
+
+    if not isinstance(payload, dict) or payload.get("error"):
+        raise HTTPException(status_code=502, detail="Wikipedia returned an unreadable evidence response.")
+
+    query = payload.get("query") or {}
+    pages = query.get("pages", []) if isinstance(query, dict) else []
+    if isinstance(pages, dict):
+        pages = list(pages.values())
+    if not isinstance(pages, list):
+        raise HTTPException(status_code=502, detail="Wikipedia returned an unreadable evidence response.")
+
+    evidence = []
+    for page in pages:
+        if not isinstance(page, dict):
+            continue
+        excerpt = str(page.get("extract", "")).strip()
+        title = str(page.get("title", "")).strip()
+        page_id = page.get("pageid")
+        if not excerpt or not title or page_id is None:
+            continue
+        evidence.append(
+            {
+                "source": "Wikipedia",
+                "title": title,
+                "url": "https://en.wikipedia.org/wiki/" + quote(title.replace(" ", "_"), safe="_()"),
+                "excerpt": excerpt[:1200],
+            }
+        )
+        if len(evidence) == 5:
+            break
+    return evidence
+
+
+def _safe_http_url(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    url = value.strip()
+    if urlsplit(url).scheme not in {"http", "https"}:
+        return None
+    return url
+
+
+def _aggregate_model_signals(signals: list[str]) -> str:
+    has_support = "entailment" in signals
+    has_refutation = "contradiction" in signals
+    if has_support and has_refutation:
+        return "conflicting_signals"
+    if has_support:
+        return "support_signal"
+    if has_refutation:
+        return "refute_signal"
+    return "inconclusive"
+
+
+@app.post("/api/verify")
+def verify_claim(request: VerifyRequest):
+    evidence = _retrieve_wikipedia_evidence(request.claim)
+    if not evidence:
+        return {
+            "claim": request.claim,
+            "assessment": "inconclusive",
+            "model": NLI_MODEL_ID,
+            "evidence": [],
+            "disclaimer": "Wikipedia search returned no usable evidence. This is inconclusive, not a finding that the claim is true or false.",
+        }
+
+    tokenizer, model, device = _load_nli_model()
     try:
         import torch
 
-        model, tokenizer = _load_generator()
-        setting = SETTINGS[request.setting]
-        prefixes = THEME_PREFIXES[request.theme] * 5
-        prompts = [
-            f"Fictional headline: {setting} residents {prefix}"
-            for prefix in prefixes
-        ]
-        inputs = tokenizer(prompts, return_tensors="pt", padding=True)
+        encoded = tokenizer(
+            [item["excerpt"] for item in evidence],
+            [request.claim] * len(evidence),
+            truncation="only_first",
+            max_length=512,
+            padding=True,
+            return_tensors="pt",
+        ).to(device)
         with torch.inference_mode():
-            outputs = model.generate(
-                **inputs,
-                do_sample=True,
-                max_new_tokens=8,
-                num_return_sequences=1,
-                no_repeat_ngram_size=3,
-                pad_token_id=tokenizer.eos_token_id,
-                temperature=0.75,
-                top_p=0.88,
-            )
-
-        prompt_length = inputs["input_ids"].shape[1]
-        headlines = []
-        for output, prefix in zip(outputs, prefixes):
-            continuation = tokenizer.decode(
-                output[prompt_length:], skip_special_tokens=True
-            ).strip()
-            continuation = re.split(r"[\r\n]", continuation, maxsplit=1)[0]
-            continuation = re.split(r"(?<=[.!?])\s", continuation, maxsplit=1)[0]
-            continuation = continuation.strip(" \t\r\n:;,.\"'`-")
-            continuation = re.sub(r"\s+", " ", continuation)
-            words = continuation.split()
-            normalized_words = re.findall(
-                r"\b[a-z]+\b", f"{prefix} {continuation}".casefold()
-            )
-            content_words = [
-                word
-                for word in normalized_words
-                if word not in {"a", "an", "the", "of", "to", "for", "in", "on", "with", "and"}
-            ]
-            has_unexpected_name = any(
-                word[0].isupper() and word.casefold() not in COMMON_SENTENCE_STARTERS
-                for word in words
-                if word and word[0].isalpha()
-            )
-            if (
-                not continuation
-                or BLOCKED_GENERATION_TERMS.search(continuation)
-                or LOW_QUALITY_GENERATION_PATTERNS.search(continuation)
-                or INCOMPLETE_ENDING.search(continuation)
-                or re.search(r"[\"'!?]", continuation)
-                or has_unexpected_name
-                or len(content_words) != len(set(content_words))
-            ):
-                continue
-            if not 2 <= len(words) <= 6:
-                continue
-            headline = f"{setting} residents {prefix} {continuation}"
-            if headline not in headlines:
-                headlines.append(headline)
-            if len(headlines) == 3:
-                break
-
-        if not headlines:
-            raise HTTPException(
-                status_code=422,
-                detail="GPT-2 outputs did not pass the fictional-content filter. Try again.",
-            )
-        return {
-            "headlines": headlines,
-            "model": GENERATOR_ID,
-            "fictional": True,
-        }
-    except HTTPException:
-        raise
+            probabilities = torch.softmax(model(**encoded).logits, dim=-1)
     except Exception as exc:
-        raise _model_unavailable("generator") from exc
+        logger.exception("Failed to compare claim with retrieved evidence")
+        raise HTTPException(
+            status_code=503,
+            detail="The ML model could not analyze the retrieved evidence.",
+        ) from exc
 
+    id_to_label = {
+        int(index): str(label).casefold()
+        for index, label in model.config.id2label.items()
+    }
+    if set(id_to_label.values()) != {"entailment", "neutral", "contradiction"}:
+        logger.error("Unexpected NLI model labels: %s", id_to_label)
+        raise HTTPException(status_code=503, detail="The ML model has an unsupported label configuration.")
 
-@app.post("/api/classify")
-def classify(request: ClassifyRequest):
-    try:
-        classifier = _load_classifier()
-        prediction = classifier(request.text, truncation=True)[0]
-    except Exception as exc:
-        raise _model_unavailable("classifier") from exc
-
-    model_label = str(prediction["label"])
-    normalized_label = model_label.upper().replace(" ", "_")
-    if normalized_label in {"LABEL_0", "FAKE", "FAKE_NEWS"}:
-        display_label = "Fake news"
-    elif normalized_label in {"LABEL_1", "REAL", "REAL_NEWS"}:
-        display_label = "Real news"
-    else:
-        display_label = model_label
+    signals = []
+    for item, scores in zip(evidence, probabilities):
+        signal = id_to_label[int(scores.argmax().item())]
+        item["model_signal"] = signal
+        signals.append(signal)
 
     return {
-        "label": display_label,
-        "score": round(float(prediction["score"]), 4),
-        "model": CLASSIFIER_ID,
-        "warning": "Experimental signal only. This RoBERTa classifier was trained on full news articles, not headlines. Its raw score is uncalibrated and does not verify truth.",
+        "claim": request.claim,
+        "assessment": _aggregate_model_signals(signals),
+        "model": NLI_MODEL_ID,
+        "evidence": evidence,
+        "disclaimer": "An experimental NLI model compared this claim with short Wikipedia extracts. Its output is a model signal, not a verified verdict; search coverage, context, and model errors can affect results. Open the sources and check them directly.",
     }
+
+
+@app.post("/api/news")
+def search_news(request: NewsSearchRequest):
+    try:
+        response = requests.get(
+            GDELT_API_URL,
+            params={
+                "query": request.query,
+                "mode": "ArtList",
+                "format": "json",
+                "maxrecords": 10,
+                "sort": "HybridRel",
+            },
+            timeout=15,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except requests.HTTPError as exc:
+        status_code = exc.response.status_code if exc.response is not None else "unknown"
+        logger.warning("GDELT returned HTTP %s for a news search", status_code)
+        raise HTTPException(
+            status_code=502,
+            detail=f"The news provider returned HTTP {status_code}. Try again later or simplify the search.",
+        ) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="The news provider could not be reached. Try again later.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="The news provider returned an unreadable response.",
+        ) from exc
+
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=502, detail="The news provider returned an unreadable response.")
+
+    records = payload.get("articles")
+    if not isinstance(records, list):
+        raise HTTPException(status_code=502, detail="The news provider returned an unreadable response.")
+
+    articles = []
+    seen_urls = set()
+    for article in records:
+        if not isinstance(article, dict):
+            continue
+        article_url = _safe_http_url(article.get("url"))
+        title = str(article.get("title", "")).strip()
+        if (
+            not title
+            or article_url is None
+            or article_url in seen_urls
+        ):
+            continue
+        seen_urls.add(article_url)
+        articles.append(
+            {
+                "title": title,
+                "url": article_url,
+                "publisher": article.get("domain", ""),
+                "seen_at": article.get("seendate", ""),
+                "source_country": article.get("sourcecountry", ""),
+            }
+        )
+        if len(articles) == 10:
+            break
+
+    return {
+        "query": request.query,
+        "provider": "GDELT DOC API",
+        "articles": articles,
+        "result_count": len(articles),
+        "disclaimer": "These are publisher headlines returned by GDELT, not independently verified claims. Open the source article and check its date and evidence.",
+    }
+
+
+def _normalize_text(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", text.casefold()))
+
+
+def _claim_match(query: str, claim: str) -> dict:
+    normalized_query = _normalize_text(query)
+    normalized_claim = _normalize_text(claim)
+    similarity = SequenceMatcher(None, normalized_query, normalized_claim).ratio()
+    is_exact = bool(normalized_query and normalized_query == normalized_claim)
+    if is_exact:
+        level = "exact"
+    elif normalized_claim and normalized_claim in normalized_query:
+        level = "strong"
+    elif similarity >= 0.72:
+        level = "strong"
+    elif similarity >= 0.45:
+        level = "related"
+    else:
+        level = "weak"
+    return {"level": level, "similarity": round(similarity, 3)}
 
 
 @app.post("/api/fact-check")
@@ -305,8 +372,9 @@ def fact_check(request: FactCheckRequest):
             "results": [],
             "result_count": 0,
             "fallback": True,
+            "evidence_assessment": "inconclusive",
             "search_url": "https://toolbox.google.com/factcheck/explorer/search/" + quote(request.text, safe=""),
-            "disclaimer": "No API key is configured, so this app has not queried fact-check reviews. Open the public Explorer search to inspect any related reviews; no result there is not evidence that the claim is true.",
+            "disclaimer": "No API key is configured, so this app has not obtained fact-check evidence. The claim remains inconclusive until a credible review is inspected.",
         }
 
     try:
@@ -338,16 +406,30 @@ def fact_check(request: FactCheckRequest):
             detail="The fact-check provider returned an unreadable response.",
         ) from exc
 
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=502, detail="The fact-check provider returned an unreadable response.")
+
     results = []
     seen_urls = set()
-    for claim in payload.get("claims", []):
+    claims = payload.get("claims") or []
+    if not isinstance(claims, list):
+        raise HTTPException(status_code=502, detail="The fact-check provider returned an unreadable response.")
+    for claim in claims:
+        if not isinstance(claim, dict):
+            continue
         claim_text = claim.get("text", "")
-        for review in claim.get("claimReview", []):
-            review_url = review.get("url", "")
-            if review_url in seen_urls or urlsplit(review_url).scheme not in {"http", "https"}:
+        claim_reviews = claim.get("claimReview") or []
+        if not isinstance(claim_reviews, list):
+            continue
+        for review in claim_reviews:
+            if not isinstance(review, dict):
+                continue
+            review_url = _safe_http_url(review.get("url"))
+            if review_url is None or review_url in seen_urls:
                 continue
             seen_urls.add(review_url)
             publisher = review.get("publisher") or {}
+            rating = review.get("textualRating", "Rating not provided")
             results.append(
                 {
                     "claim": claim_text,
@@ -355,9 +437,10 @@ def fact_check(request: FactCheckRequest):
                     "publisher": publisher.get("name", "Fact-check publisher"),
                     "publisher_site": publisher.get("site", ""),
                     "title": review.get("title", "Fact-check review"),
-                    "rating": review.get("textualRating", "Rating not provided"),
+                    "rating": rating,
                     "review_date": review.get("reviewDate", ""),
                     "url": review_url,
+                    "match": _claim_match(request.text, claim_text),
                 }
             )
             if len(results) == 10:
@@ -365,10 +448,22 @@ def fact_check(request: FactCheckRequest):
         if len(results) == 10:
             break
 
+    has_strong_match = any(
+        result["match"]["level"] in {"exact", "strong"}
+        for result in results
+    )
+    if not results:
+        evidence_assessment = "inconclusive"
+    elif has_strong_match:
+        evidence_assessment = "review_available"
+    else:
+        evidence_assessment = "weak_match"
+
     return {
         "query": request.text,
         "results": results,
         "result_count": len(results),
         "fallback": False,
-        "disclaimer": "These are existing fact-check reviews returned for a related search query. Read the publisher's review and methodology; a matching result is not an automatic verdict, and no results do not mean the claim is true.",
+        "evidence_assessment": evidence_assessment,
+        "disclaimer": "Ratings shown are the publishers' own assessments; this app does not decide whether a claim is true or false. Search similarity is a rough text match, not a relevance or accuracy score. Open the linked reviews and inspect their evidence.",
     }

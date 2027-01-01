@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f4f3ee">
-  <title>Signal / Fiction Lab</title>
+  <title>Signal / Fake News Detector</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
@@ -14,22 +14,22 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar" aria-label="Main navigation">
-      <a class="wordmark" href="#home" aria-label="Signal Fiction Lab home">
+      <a class="wordmark" href="#home" aria-label="Signal Fake News Detector home">
         <span class="mark" aria-hidden="true">S<span>/</span>F</span>
-        <span class="wordmark-copy">Signal<br>Fiction Lab</span>
+        <span class="wordmark-copy">Signal<br>Fake News Detector</span>
       </a>
 
       <div class="side-label">WORKSPACE</div>
       <nav class="side-nav">
-        <a class="nav-link is-active" href="#generator"><span class="nav-number">01</span>Headline studio</a>
-        <a class="nav-link" href="#analyzer"><span class="nav-number">02</span>Fact-check lookup</a>
+        <a class="nav-link is-active" href="#news"><span class="nav-number">01</span>Live headlines</a>
+        <a class="nav-link" href="#analyzer"><span class="nav-number">02</span>ML claim check</a>
         <a class="nav-link" href="#method"><span class="nav-number">03</span>How it works</a>
       </nav>
 
       <div class="sidebar-bottom">
         <div class="ethical-note">
           <span class="note-mark" aria-hidden="true">!</span>
-          <p>All generated stories are fictional. This demo does not verify facts.</p>
+          <p>ML compares claims with cited text. Its signal can be wrong; inspect the source evidence.</p>
         </div>
         <span class="version-label">EDUCATION BUILD <span>·</span> 0.1</span>
       </div>
@@ -37,15 +37,15 @@
 
     <main id="home" class="main-content">
       <header class="topbar">
-        <div class="breadcrumb"><span>LAB</span><span class="crumb-slash">/</span> RESPONSIBLE AI</div>
-        <div id="service-status" class="demo-status"><span class="status-dot"></span><span id="status-text">CHECKING FACT-CHECK SOURCE</span></div>
+        <div class="breadcrumb"><span>LAB</span><span class="crumb-slash">/</span> MACHINE-LEARNING FACT CHECK</div>
+        <div id="service-status" class="demo-status"><span class="status-dot"></span><span id="status-text">CHECKING DATA SOURCES</span></div>
       </header>
 
       <section class="intro" aria-labelledby="page-title">
         <div class="intro-copy">
-          <p class="eyebrow"><span class="eyebrow-line"></span> A MISINFORMATION LITERACY TOOL</p>
-          <h1 id="page-title">Signal <span>/</span><br>Fiction Lab</h1>
-          <p class="intro-text">Generate clearly fictional examples, or look up existing fact-check reviews and inspect their sources.</p>
+          <p class="eyebrow"><span class="eyebrow-line"></span> EVIDENCE-GROUNDED MACHINE LEARNING</p>
+          <h1 id="page-title">Signal <span>/</span><br>Fake News Detector</h1>
+          <p class="intro-text">Compare a claim with retrieved source text using an NLI model, then inspect the citations and publisher fact-checks. The model's output is a signal, not a final truth verdict.</p>
         </div>
         <div class="intro-index" aria-hidden="true">
           <span class="index-orbit orbit-one"></span>
@@ -56,90 +56,79 @@
       </section>
 
       <div class="workspace-grid">
-        <section id="generator" class="panel generator-panel" aria-labelledby="generator-title">
+        <section id="news" class="panel generator-panel" aria-labelledby="news-title">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow panel-kicker">01 <span>/</span> CONTROLLED GENERATION</p>
-              <h2 id="generator-title">Headline studio</h2>
+              <p class="eyebrow panel-kicker">01 <span>/</span> REAL PUBLISHED STORIES</p>
+              <h2 id="news-title">Live headlines</h2>
             </div>
-            <span class="sim-tag" id="generator-badge">GPT-2 · NOT LOADED</span>
+            <span class="sim-tag" id="news-badge">GDELT · SOURCE CONFIGURED</span>
           </div>
 
-          <p class="panel-description">GPT-2 writes fictional, low-stakes headlines using an invented setting and a fixed theme. Outputs are filtered and labeled as fiction.</p>
+          <p class="panel-description">Search current article records indexed by GDELT. Open a headline or send it to the ML evidence check; headlines themselves are not proof.</p>
 
-          <div class="form-row">
-            <label for="setting-select">Invented setting</label>
-            <select id="setting-select">
-              <option value="cloud-harbor">Cloud Harbor</option>
-              <option value="mosslight">Mosslight Valley</option>
-              <option value="bellwether">Bellwether Bay</option>
-              <option value="starling">Starling Station</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label for="theme-select">Story theme</label>
-            <select id="theme-select">
-              <option value="curiosity">Curious discovery</option>
-              <option value="community">Community life</option>
-              <option value="culture">Arts &amp; culture</option>
-            </select>
-          </div>
+          <label for="news-query">Search news topics</label>
+          <input id="news-query" type="text" minlength="3" maxlength="200" placeholder="Search a topic or phrase..." autocomplete="off">
 
-          <button id="generate-button" class="button button-primary" type="button">
-            <span>Generate with GPT-2</span><span class="button-arrow" aria-hidden="true">&#8599;</span>
+          <button id="news-search-button" class="button button-primary" type="button">
+            <span>Search live headlines</span><span class="button-arrow" aria-hidden="true">&#8599;</span>
           </button>
 
           <div class="results-heading">
-            <span>GENERATED HEADLINES</span>
-            <span id="result-count">0 ITEMS</span>
+            <span>PUBLISHER ARTICLES</span>
+            <span id="news-result-count">0 ARTICLES</span>
           </div>
-          <div id="headline-list" class="headline-list" aria-live="polite" aria-relevant="additions text">
+          <div id="news-article-list" class="headline-list" aria-live="polite" aria-relevant="additions text">
             <div class="empty-state">
               <span class="empty-icon" aria-hidden="true">+</span>
-              <span>Your fictional set will appear here.</span>
+              <span>Search a topic to load real publisher headlines.</span>
             </div>
           </div>
-          <p class="generator-footnote"><span aria-hidden="true">i</span> Headlines are invented examples, not news. Select one to search for related fact-check reviews.</p>
+          <p class="generator-footnote"><span aria-hidden="true">i</span> Titles and GDELT indexing times come from live records. Use a headline's plus button to run an ML evidence check.</p>
         </section>
 
         <section id="analyzer" class="panel analyzer-panel" aria-labelledby="analyzer-title">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow panel-kicker">02 <span>/</span> SOURCE-BACKED LOOKUP</p>
-              <h2 id="analyzer-title">Fact-check lookup</h2>
+              <p class="eyebrow panel-kicker">02 <span>/</span> MODEL + RETRIEVED EVIDENCE</p>
+              <h2 id="analyzer-title">ML claim check</h2>
             </div>
-            <span class="sim-tag" id="fact-check-badge">GOOGLE · SETUP REQUIRED</span>
+            <span class="sim-tag" id="ml-badge">NLI · LOADS ON FIRST USE</span>
           </div>
 
-          <p class="panel-description">Search existing reviews indexed by Google Fact Check Explorer. Read the publisher's rating and review; related search results are not an automatic verdict.</p>
+          <p class="panel-description">The model compares your claim with up to five Wikipedia lead extracts. It can miss relevant facts or misread context; verify important claims against the cited source.</p>
 
-          <label class="visually-hidden" for="headline-input">Claim or headline to search</label>
-          <textarea id="headline-input" minlength="8" maxlength="240" placeholder="Paste a claim or headline to search..." spellcheck="true"></textarea>
+          <label for="claim-input">Claim or headline to check</label>
+          <textarea id="claim-input" minlength="8" maxlength="240" placeholder="Paste a claim or headline to check..." spellcheck="true"></textarea>
           <div class="input-meta"><span>UP TO 240 CHARACTERS</span><span id="char-count">0 / 240</span></div>
 
+          <button id="verify-button" class="button button-dark" type="button">
+            <span>Run ML evidence check</span><span class="button-arrow" aria-hidden="true">&#8594;</span>
+          </button>
+
+          <div id="ml-result" class="analysis-result" aria-live="polite">
+            <div class="result-placeholder">
+              <span class="placeholder-rule"></span>
+              <p>The model result will show the retrieved Wikipedia extracts and links used as evidence. No evidence means inconclusive.</p>
+            </div>
+          </div>
+
+          <div class="fact-check-tools">
+            <div class="panel-heading">
+              <h3>Publisher fact-check reviews</h3>
+              <span class="sim-tag" id="fact-check-badge">GOOGLE · SETUP REQUIRED</span>
+            </div>
+            <p class="panel-description">Search reviews indexed by Google Fact Check Explorer. Ratings belong to their publishers; this app does not turn them into its own verdict.</p>
           <button id="analyze-button" class="button button-dark" type="button">
-            <span>Find existing fact-checks</span><span class="button-arrow" aria-hidden="true">&#8594;</span>
+            <span>Find publisher reviews</span><span class="button-arrow" aria-hidden="true">&#8594;</span>
           </button>
 
           <div id="analysis-result" class="analysis-result" aria-live="polite">
             <div class="result-placeholder">
               <span class="placeholder-rule"></span>
-              <p>Results will show the claim text, fact-check publisher, their rating, and a link to the original review. No match does not mean true.</p>
+              <p>No API key or no matching review means no in-app publisher evidence was found; it does not establish truth or falsity.</p>
             </div>
           </div>
-
-          <div class="classifier-tools">
-            <div class="classifier-heading">
-              <p class="eyebrow panel-kicker">EXPERIMENTAL MODEL SIGNAL</p>
-              <span class="sim-tag" id="classifier-badge">ROBERTA · NOT LOADED</span>
-            </div>
-            <p class="classifier-description">RoBERTa is BERT-family and was trained on full news articles. This headline-only prediction is uncalibrated and must not be treated as a truth verdict.</p>
-            <button id="classify-button" class="button button-outline" type="button">
-              <span>Run experimental classifier</span><span class="button-arrow" aria-hidden="true">&#8594;</span>
-            </button>
-            <div id="classification-result" class="classification-result" aria-live="polite">
-              <p class="classifier-placeholder">The model signal will appear separately from source-backed review results.</p>
-            </div>
           </div>
         </section>
       </div>
@@ -150,16 +139,21 @@
           <h2 id="method-title">What is running?</h2>
         </div>
         <div class="model-block">
-          <span class="model-stage">GENERATION</span>
-          <strong>GPT-2</strong>
-          <span class="model-state" id="generator-model-state"><span class="state-dot"></span> Checking backend</span>
+          <span class="model-stage">NEWS SEARCH</span>
+          <strong>GDELT DOC API</strong>
+          <span class="model-state" id="news-model-state"><span class="state-dot"></span> Checking provider</span>
+        </div>
+        <div class="model-block">
+          <span class="model-stage">ML INFERENCE</span>
+          <strong>DeBERTa NLI</strong>
+          <span class="model-state" id="ml-model-state"><span class="state-dot"></span> Loads on first check</span>
         </div>
         <div class="model-block">
           <span class="model-stage">EVIDENCE LOOKUP</span>
           <strong>Google ClaimReview</strong>
           <span class="model-state" id="fact-check-model-state"><span class="state-dot"></span> Checking API key</span>
         </div>
-        <p class="method-disclosure">Ratings come from the cited fact-check publisher. Coverage is incomplete; no result is not evidence that a claim is accurate. GPT-2 is used only for fictional examples.</p>
+        <p class="method-disclosure">The model is FEVER/NLI-trained and compares claims to retrieved Wikipedia excerpts. This does not verify article authenticity or establish truth; inspect sources and publisher ratings.</p>
       </section>
 
       <footer class="page-footer">

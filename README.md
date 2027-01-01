@@ -1,6 +1,8 @@
-# Signal / Fiction Lab
+# Signal / Fake News Detector
 
-A local educational app demonstrating GPT-2 fictional headline generation, an experimental BERT-family text classifier, and source-backed fact-check lookup. It distinguishes model predictions from publisher-reviewed evidence rather than presenting either as an automatic truth verdict.
+A local evidence-grounded machine-learning demo. It retrieves live news headlines from GDELT, searches Wikipedia for passages related to a user-submitted claim, then uses a pretrained natural-language-inference (NLI) model to compare each passage with the claim. It displays the model's per-passage signals and links to the sources. It can also search publisher fact-check reviews.
+
+This is not a definitive truth detector. A model signal is not proof; retrieval can miss relevant context, Wikipedia may be incomplete or outdated, and the model can make mistakes. Check cited sources directly, especially for current or high-impact claims.
 
 ## Run locally
 
@@ -13,32 +15,45 @@ python -m pip install -r requirements.txt
 python -m uvicorn server:app --reload
 ```
 
-No key is required to use the public-search fallback. Without a key, the app opens a prefilled Google Fact Check Explorer search in a new tab; it does not fetch or summarize those results inside the app.
+Open <http://127.0.0.1:8000>. Live news search uses the public GDELT DOC API; claim verification uses Wikipedia's public API and downloads the pinned Hugging Face model on first use (about 370 MB). Internet access is needed. The first model load can take time and requires enough memory. The app reports provider/model errors instead of fabricating results.
 
-For in-app results, optionally enable the Google Fact Check Tools API in a Google Cloud project, create an API key, and set it in the same PowerShell session before starting the server:
+On Windows, the default PyTorch install is CPU-only. If using a GPU, install the PyTorch build compatible with your CUDA setup using the official PyTorch selector before starting the server.
+
+The app has no user authentication or multi-user abuse controls and is intended to remain local/private. Do not expose it directly to the internet. Queries are sent to external providers; do not submit private or sensitive text.
+
+## Publisher fact-check reviews
+
+Without a key, the app provides a link to a prefilled Google Fact Check Explorer search. It does not retrieve those results inside the app.
+
+For in-app reviews, enable the Google Fact Check Tools API in a Google Cloud project, create an API key, and set it locally before starting the server:
 
 ```powershell
 $env:GOOGLE_FACT_CHECK_API_KEY = "YOUR_API_KEY"
 ```
 
-Restrict the key to the Fact Check Tools API. Do not commit the key. Then run the server and open <http://127.0.0.1:8000>. GPT-2 and RoBERTa weights download from Hugging Face on their first use (roughly 550 MB and 500 MB respectively). Model downloads and both lookup modes require internet access.
+Restrict the key to the Fact Check Tools API. Do not commit the key. Google returns publisher-created reviews and ratings. The app displays them as source material and does not normalize ratings or present an app-generated truth verdict. A related-text score is a rough lexical match, not a relevance, truth, or model-confidence score.
 
 ## Validate
 
-Run the offline unit tests from the project directory:
+Run the offline unit tests:
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-## Models
+## Measure model performance
 
-- Generation: `openai-community/gpt2`, loaded locally through Transformers. The UI offers only preset themes and imaginary settings; it does not accept a free-form generation prompt. Generated text is labeled fictional and screened for a small set of sensitive topics. This filter is a safeguard, not a guarantee.
-- Classification: `jy46604790/Fake-News-Bert-Detect`, a RoBERTa (BERT-family) classifier. It was trained on full news articles, not headlines. Its output is a secondary experimental signal; its confidence score is uncalibrated and can be confidently wrong.
-- Evidence lookup: Google's Fact Check Tools `claims.search` endpoint, which searches claims indexed by Fact Check Explorer. The app displays publisher, their textual rating, review date, and a link to the original review. Ratings are not normalized across publishers, and search results can be related rather than exact matches.
+The optional benchmark evaluates the pinned model on labeled FEVER claim/evidence pairs, where evidence is the NLI premise and the claim is the hypothesis:
+
+```powershell
+python -m pip install -r requirements-evaluation.txt
+python evaluate_fever.py
+```
+
+The evaluator downloads the pinned FEVER-NLI development data and writes accuracy, macro precision, per-class scores, and a confusion matrix to `reports/fever_nli_evaluation.json`. CPU evaluation can take several minutes. This measures pair classification when evidence has already been supplied; it does not measure Wikipedia retrieval or end-to-end fake-news detection. The model card reports 77.7% accuracy on FEVER-NLI, but that is the model author's benchmark result, not a measured accuracy for this app. Since this model was trained using FEVER-related data and the benchmark is Wikipedia-based, neither figure establishes performance on current real-world claims.
 
 ## Limitations
 
-This is an educational prototype, not an automatic truth detector. A matching review is a source to inspect, not a verdict from this app; no results mean no matching review was found, not that a claim is true. Fact-check coverage is incomplete. The RoBERTa model was not fine-tuned or evaluated on a headline-specific benchmark in this project. In a live smoke test, it labeled a clearly fictional headline "Fake news" with a 100% raw score; this is a known false positive, not an accuracy metric. Read cited reviews and confirm important claims with multiple reliable, independent sources.
+News search coverage and ordering depend on GDELT indexing. Wikipedia search coverage, extract length, and article freshness may be insufficient for a claim. A lack of evidence or fact-check reviews is inconclusive, not support for or against a claim. The model's three NLI labels describe how retrieved text relates to the claim; they do not establish that the source itself is correct. Open the linked article or review, check its date and methodology, and consult multiple reliable sources for important claims.
 
-Model references: [GPT-2](https://huggingface.co/openai-community/gpt2), [RoBERTa fake-news classifier](https://huggingface.co/jy46604790/Fake-News-Bert-Detect), and [Google Fact Check Tools API](https://developers.google.com/fact-check/tools/api).
+Sources: [GDELT DOC API](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/), [Wikipedia API](https://www.mediawiki.org/wiki/API:Search), [Google Fact Check Tools API](https://developers.google.com/fact-check/tools/api), [FEVER-NLI dataset](https://huggingface.co/datasets/pietrolesci/nli_fever), and [DeBERTa FEVER/ANLI model](https://huggingface.co/MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli).
