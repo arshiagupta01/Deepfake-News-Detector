@@ -390,6 +390,62 @@ def _claim_match(query: str, claim: str) -> dict:
     return {"level": level, "similarity": round(similarity, 3)}
 
 
+def _publisher_rating_category(rating: str) -> str | None:
+    normalized_rating = _normalize_text(rating)
+    if normalized_rating in {"true", "mostly true", "accurate", "correct"}:
+        return "supports_claim"
+    if normalized_rating in {
+        "false",
+        "mostly false",
+        "incorrect",
+        "not true",
+        "pants on fire",
+    }:
+        return "contradicts_claim"
+    return None
+
+
+def _summarize_publisher_reviews(results: list[dict]) -> dict[str, object]:
+    publisher_categories: dict[str, set[str]] = {}
+    review_urls = []
+    for result in results:
+        if result["match"]["level"] != "exact" or not result["rating_category"]:
+            result["assessment_eligible"] = False
+            continue
+
+        publisher_key = _normalize_text(
+            result["publisher_site"] or result["publisher"]
+        )
+        if not publisher_key:
+            result["assessment_eligible"] = False
+            continue
+
+        result["assessment_eligible"] = True
+        publisher_categories.setdefault(publisher_key, set()).add(
+            result["rating_category"]
+        )
+        review_urls.append(result["url"])
+
+    categories = {
+        category
+        for publisher_ratings in publisher_categories.values()
+        for category in publisher_ratings
+    }
+    if len(categories) > 1:
+        status = "conflicting"
+    elif len(publisher_categories) < 2:
+        status = "insufficient_evidence"
+    else:
+        status = next(iter(categories))
+
+    return {
+        "status": status,
+        "independent_publishers": len(publisher_categories),
+        "review_urls": review_urls,
+        "minimum_publishers_required": 2,
+    }
+
+
 @app.post("/api/fact-check")
 def fact_check(request: FactCheckRequest):
     api_key = os.getenv("GOOGLE_FACT_CHECK_API_KEY")
@@ -400,6 +456,12 @@ def fact_check(request: FactCheckRequest):
             "result_count": 0,
             "fallback": True,
             "evidence_assessment": "inconclusive",
+            "evidence_verdict": {
+                "status": "unavailable",
+                "independent_publishers": 0,
+                "review_urls": [],
+                "minimum_publishers_required": 2,
+            },
             "search_url": "https://toolbox.google.com/factcheck/explorer/search/" + quote(request.text, safe=""),
             "disclaimer": "No API key is configured, so this app has not obtained fact-check evidence. The claim remains inconclusive until a credible review is inspected.",
         }
@@ -445,6 +507,8 @@ def fact_check(request: FactCheckRequest):
         if not isinstance(claim, dict):
             continue
         claim_text = claim.get("text", "")
+        if not isinstance(claim_text, str):
+            continue
         claim_reviews = claim.get("claimReview") or []
         if not isinstance(claim_reviews, list):
             continue
@@ -456,15 +520,20 @@ def fact_check(request: FactCheckRequest):
                 continue
             seen_urls.add(review_url)
             publisher = review.get("publisher") or {}
-            rating = review.get("textualRating", "Rating not provided")
+            if not isinstance(publisher, dict):
+                publisher = {}
+            rating = str(review.get("textualRating") or "Rating not provided")
+            publisher_name = str(publisher.get("name") or "Fact-check publisher")
+            publisher_site = str(publisher.get("site") or "")
             results.append(
                 {
                     "claim": claim_text,
-                    "claimant": claim.get("claimant", ""),
-                    "publisher": publisher.get("name", "Fact-check publisher"),
-                    "publisher_site": publisher.get("site", ""),
-                    "title": review.get("title", "Fact-check review"),
+                    "claimant": str(claim.get("claimant") or ""),
+                    "publisher": publisher_name,
+                    "publisher_site": publisher_site,
+                    "title": str(review.get("title") or "Fact-check review"),
                     "rating": rating,
+                    "rating_category": _publisher_rating_category(rating),
                     "review_date": review.get("reviewDate", ""),
                     "url": review_url,
                     "match": _claim_match(request.text, claim_text),
@@ -492,5 +561,6 @@ def fact_check(request: FactCheckRequest):
         "result_count": len(results),
         "fallback": False,
         "evidence_assessment": evidence_assessment,
-        "disclaimer": "Ratings shown are the publishers' own assessments; this app does not decide whether a claim is true or false. Search similarity is a rough text match, not a relevance or accuracy score. Open the linked reviews and inspect their evidence.",
+        "evidence_verdict": _summarize_publisher_reviews(results),
+        "disclaimer": "This cautious summary reflects recognizable ratings from at least two distinct publishers reviewing an exact text match. It is not independent verification or a guarantee of truth. Ratings with ambiguous wording, non-exact matches, missing reviews, and disagreement do not produce a supported or contradicted result. Open each review and inspect its evidence.",
     }

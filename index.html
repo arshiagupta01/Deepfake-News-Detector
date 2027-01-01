@@ -22,14 +22,15 @@
       <div class="side-label">WORKSPACE</div>
       <nav class="side-nav">
         <a class="nav-link is-active" href="#news"><span class="nav-number">01</span>Live headlines</a>
-        <a class="nav-link" href="#analyzer"><span class="nav-number">02</span>ML claim check</a>
-        <a class="nav-link" href="#method"><span class="nav-number">03</span>How it works</a>
+        <a class="nav-link" href="#analyzer"><span class="nav-number">02</span>Publisher reviews</a>
+        <a class="nav-link" href="#ai-check"><span class="nav-number">03</span>Optional AI aid</a>
+        <a class="nav-link" href="#method"><span class="nav-number">04</span>How it works</a>
       </nav>
 
       <div class="sidebar-bottom">
         <div class="ethical-note">
           <span class="note-mark" aria-hidden="true">!</span>
-          <p>ML compares claims with cited text. Its signal can be wrong; inspect the source evidence.</p>
+          <p>Publisher reviews are source material. No automated result should replace checking the original evidence.</p>
         </div>
         <span class="version-label">EDUCATION BUILD <span>·</span> 0.1</span>
       </div>
@@ -37,15 +38,15 @@
 
     <main id="home" class="main-content">
       <header class="topbar">
-        <div class="breadcrumb"><span>LAB</span><span class="crumb-slash">/</span> MACHINE-LEARNING FACT CHECK</div>
+        <div class="breadcrumb"><span>LAB</span><span class="crumb-slash">/</span> SOURCE-BASED FACT-CHECK SEARCH</div>
         <div id="service-status" class="demo-status"><span class="status-dot"></span><span id="status-text">CHECKING DATA SOURCES</span></div>
       </header>
 
       <section class="intro" aria-labelledby="page-title">
         <div class="intro-copy">
-          <p class="eyebrow"><span class="eyebrow-line"></span> EVIDENCE-GROUNDED MACHINE LEARNING</p>
+          <p class="eyebrow"><span class="eyebrow-line"></span> CHECK PUBLISHER-REPORTED EVIDENCE</p>
           <h1 id="page-title">Signal <span>/</span><br>Fake News Detector</h1>
-          <p class="intro-text">Compare a claim with retrieved source text using an NLI model, then inspect the citations and publisher fact-checks. The model's output is a signal, not a final truth verdict.</p>
+          <p class="intro-text">Search published fact-check reviews and read the original ratings and evidence. If no review is available, the result stays inconclusive. An optional AI comparison is separate and is never presented as a fact.</p>
         </div>
         <div class="intro-index" aria-hidden="true">
           <span class="index-orbit orbit-one"></span>
@@ -65,7 +66,7 @@
             <span class="sim-tag" id="news-badge">GDELT · SOURCE CONFIGURED</span>
           </div>
 
-          <p class="panel-description">Search current article records indexed by GDELT. Open a headline or send it to the ML evidence check; headlines themselves are not proof.</p>
+          <p class="panel-description">Search current article records indexed by GDELT. Headlines are published reports, not proof that their claims are true.</p>
 
           <label for="news-query">Search news topics</label>
           <input id="news-query" type="text" minlength="3" maxlength="200" placeholder="Search a topic or phrase..." autocomplete="off">
@@ -84,52 +85,53 @@
               <span>Search a topic to load real publisher headlines.</span>
             </div>
           </div>
-          <p class="generator-footnote"><span aria-hidden="true">i</span> Titles and GDELT indexing times come from live records. Use a headline's plus button to run an ML evidence check.</p>
+          <p class="generator-footnote"><span aria-hidden="true">i</span> Titles and GDELT indexing times come from live records. Use a headline's plus button to search publisher fact-check reviews.</p>
         </section>
 
         <section id="analyzer" class="panel analyzer-panel" aria-labelledby="analyzer-title">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow panel-kicker">02 <span>/</span> MODEL + RETRIEVED EVIDENCE</p>
-              <h2 id="analyzer-title">ML claim check</h2>
+              <p class="eyebrow panel-kicker">02 <span>/</span> PUBLISHED FACT-CHECKS</p>
+              <h2 id="analyzer-title">Search publisher reviews</h2>
             </div>
-            <span class="sim-tag" id="ml-badge">NLI · LOADS ON FIRST USE</span>
+            <span class="sim-tag" id="fact-check-badge">GOOGLE · EXPLORER FALLBACK</span>
           </div>
 
-          <p class="panel-description">The model compares your claim with up to five Wikipedia lead extracts. It can miss relevant facts or misread context; verify important claims against the cited source.</p>
+          <p class="panel-description" id="fact-check-availability">Checking whether in-app publisher review search is configured.</p>
 
-          <label for="claim-input">Claim or headline to check</label>
+          <label for="claim-input">Claim to search</label>
           <textarea id="claim-input" minlength="8" maxlength="240" placeholder="Paste a claim or headline to check..." spellcheck="true"></textarea>
           <div class="input-meta"><span>UP TO 240 CHARACTERS</span><span id="char-count">0 / 240</span></div>
 
-          <button id="verify-button" class="button button-dark" type="button">
-            <span>Run ML evidence check</span><span class="button-arrow" aria-hidden="true">&#8594;</span>
-          </button>
-
-          <div id="ml-result" class="analysis-result" aria-live="polite">
-            <div class="result-placeholder">
-              <span class="placeholder-rule"></span>
-              <p>The model result will show the retrieved Wikipedia extracts and links used as evidence. No evidence means inconclusive.</p>
-            </div>
-          </div>
-
-          <div class="fact-check-tools">
-            <div class="panel-heading">
-              <h3>Publisher fact-check reviews</h3>
-              <span class="sim-tag" id="fact-check-badge">GOOGLE · SETUP REQUIRED</span>
-            </div>
-            <p class="panel-description">Search reviews indexed by Google Fact Check Explorer. Ratings belong to their publishers; this app does not turn them into its own verdict.</p>
           <button id="analyze-button" class="button button-dark" type="button">
-            <span>Find publisher reviews</span><span class="button-arrow" aria-hidden="true">&#8594;</span>
+            <span>Search publisher fact-checks</span><span class="button-arrow" aria-hidden="true">&#8594;</span>
           </button>
 
           <div id="analysis-result" class="analysis-result" aria-live="polite">
             <div class="result-placeholder">
               <span class="placeholder-rule"></span>
-              <p>No API key or no matching review means no in-app publisher evidence was found; it does not establish truth or falsity.</p>
+              <p>Publisher reviews, when available, will appear with their original rating and a link to the review. No review is not a verdict.</p>
             </div>
           </div>
-          </div>
+
+          <details class="fact-check-tools" id="ai-check">
+            <summary>Optional AI evidence comparison (not a fact-check)</summary>
+            <div class="panel-heading">
+              <h3>AI model output</h3>
+              <span class="sim-tag" id="ml-badge">NLI · LOADS ON FIRST USE</span>
+            </div>
+            <p class="panel-description">This model compares a Wikipedia passage with your claim. It is not a source of facts and can be wrong.</p>
+            <button id="verify-button" class="button button-dark" type="button">
+              <span>Compare claim with AI model</span><span class="button-arrow" aria-hidden="true">&#8594;</span>
+            </button>
+
+            <div id="ml-result" class="analysis-result" aria-live="polite">
+              <div class="result-placeholder">
+                <span class="placeholder-rule"></span>
+                <p>AI comparison is optional. Its output is not a factual verdict.</p>
+              </div>
+            </div>
+          </details>
         </section>
       </div>
 
@@ -153,7 +155,7 @@
           <strong>Google ClaimReview</strong>
           <span class="model-state" id="fact-check-model-state"><span class="state-dot"></span> Checking API key</span>
         </div>
-        <p class="method-disclosure">The model is FEVER/NLI-trained and compares claims to retrieved Wikipedia excerpts. This does not verify article authenticity or establish truth; inspect sources and publisher ratings.</p>
+        <p class="method-disclosure">Publisher ClaimReview data is displayed with its source link when configured. Without the API key, the app offers a public search link. The optional NLI model is experimental, not a fact source. Inspect original evidence before drawing conclusions.</p>
       </section>
 
       <footer class="page-footer">

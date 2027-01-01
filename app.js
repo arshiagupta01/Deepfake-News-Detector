@@ -52,6 +52,12 @@ async function checkSourceStatus() {
 
     const configured = result.fact_check_search.configured;
     factCheckBadge.textContent = configured ? "GOOGLE · API READY" : "GOOGLE · EXPLORER FALLBACK";
+    document.querySelector("#fact-check-availability").textContent = configured
+      ? "Search publisher-created fact-check reviews. Their ratings are shown as published; this app does not invent its own true/false verdict. No matching review is not proof that the claim is true."
+      : "In-app review search is not enabled because no Google Fact Check API key is configured. This button will prepare a public Fact Check Explorer link; reviews and ratings are not fetched into this app.";
+    analyzeButton.querySelector("span").textContent = configured
+      ? "Search publisher fact-checks"
+      : "Create public Fact Check Explorer link";
     factCheckModelState.lastChild.textContent = configured
       ? " API key configured"
       : " Public search link available";
@@ -63,6 +69,8 @@ async function checkSourceStatus() {
     statusText.textContent = "START LOCAL SERVER";
     newsBadge.textContent = "GDELT · SERVER REQUIRED";
     factCheckBadge.textContent = "GOOGLE · SERVER REQUIRED";
+    document.querySelector("#fact-check-availability").textContent =
+      "Start the local server to check publisher review search availability.";
     mlBadge.textContent = "NLI · SERVER REQUIRED";
     newsModelState.lastChild.textContent = " Start the local Python server";
     mlModelState.lastChild.textContent = " Start the local Python server";
@@ -135,14 +143,14 @@ function renderNewsArticles(result) {
     const inspect = document.createElement("button");
     inspect.className = "inspect-button";
     inspect.type = "button";
-    inspect.setAttribute("aria-label", `Run an ML evidence check for article ${index + 1}`);
-    inspect.title = "Run ML evidence check for this headline";
+    inspect.setAttribute("aria-label", `Search publisher fact-check reviews for article ${index + 1}`);
+    inspect.title = "Search publisher fact-check reviews for this headline";
     inspect.textContent = "+";
     inspect.addEventListener("click", () => {
       claimInput.value = article.title.slice(0, 240);
       updateCharacterCount();
       document.querySelector("#analyzer").scrollIntoView({ behavior: "smooth", block: "start" });
-      verifyClaim();
+      analyzeClaim();
     });
 
     card.append(number, copy, inspect);
@@ -290,30 +298,40 @@ async function verifyClaim() {
 function renderFactChecks(result) {
   analysisResult.replaceChildren();
 
-  const assessmentLabels = {
-    inconclusive: "Inconclusive — no usable review evidence",
-    weak_match: "Inconclusive — reviews appear weakly related",
-    review_available: "Publisher reviews found — inspect sources"
+  const verdictLabels = {
+    supports_claim: "Publisher reviews support this claim",
+    contradicts_claim: "Publisher reviews contradict this claim",
+    conflicting: "Publisher reviews conflict — no assessment",
+    insufficient_evidence: "Insufficient matched reviews — no assessment",
+    unavailable: "No in-app review search was performed"
   };
+  const verdict = result.evidence_verdict || { status: "unavailable", independent_publishers: 0 };
   const summary = document.createElement("div");
   summary.className = "fact-check-summary";
   const label = document.createElement("span");
   label.className = "fact-check-summary-label";
-  label.textContent = result.fallback
-    ? "Inconclusive — in-app search not performed"
-    : assessmentLabels[result.evidence_assessment] || "Inconclusive";
+  label.textContent = verdictLabels[verdict.status] || "Insufficient matched reviews — no assessment";
   const score = document.createElement("span");
   score.className = "prediction-score";
-  score.textContent = "SOURCE SEARCH";
+  score.textContent = verdict.independent_publishers
+    ? `${verdict.independent_publishers} PUBLISHERS`
+    : "SOURCE SEARCH";
   summary.append(label, score);
   analysisResult.append(summary);
+
+  if (!result.fallback) {
+    const rule = document.createElement("p");
+    rule.className = "analysis-disclaimer";
+    rule.textContent = "Assessment rule: at least two distinct publishers, an exact normalized claim-text match, and a clearly recognizable rating. These are publisher assessments, not independently verified facts.";
+    analysisResult.append(rule);
+  }
 
   if (result.fallback) {
     const card = document.createElement("article");
     card.className = "fact-check-card";
     const explanation = document.createElement("p");
     explanation.className = "fact-check-claim";
-    explanation.textContent = `Search query: ${result.query}`;
+    explanation.textContent = `No in-app publisher review was retrieved for “${result.query}”. Use the public search to look for independent reviews.`;
     const link = document.createElement("a");
     link.className = "fact-check-external-link";
     link.href = result.search_url;
@@ -322,6 +340,24 @@ function renderFactChecks(result) {
     link.textContent = "Open public Fact Check Explorer ↗";
     card.append(explanation, link);
     analysisResult.append(card);
+  }
+
+  const citedReviews = result.results.filter((review) => review.assessment_eligible);
+  if (citedReviews.length) {
+    const citations = document.createElement("div");
+    citations.className = "assessment-citations";
+    const heading = document.createElement("strong");
+    heading.textContent = "Exact-match reviews considered";
+    citations.append(heading);
+    citedReviews.forEach((review) => {
+      const link = document.createElement("a");
+      link.href = review.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = `${review.publisher}: ${review.rating} ↗`;
+      citations.append(link);
+    });
+    analysisResult.append(citations);
   }
 
   result.results.forEach((review) => {
@@ -371,7 +407,7 @@ function renderFactChecks(result) {
   factCheckModelState.dataset.state = result.fallback ? "pending" : "ready";
   statusText.textContent = result.fallback
     ? "NO IN-APP REVIEW DATA · PUBLIC SEARCH LINK"
-    : "PUBLISHER REVIEWS LOADED · NO APP VERDICT";
+    : "PUBLISHER EVIDENCE SUMMARY · REVIEW SOURCES";
 }
 
 async function analyzeClaim() {

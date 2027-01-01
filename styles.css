@@ -158,6 +158,8 @@ textarea::placeholder { color: #98a39e; }
 .analysis-result { margin-top: 13px; }
 .analysis-result .result-placeholder { margin-top: 0; }
 .fact-check-tools { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
+.fact-check-tools > summary { padding: 11px 12px; background: #f1f5f2; color: var(--green-dark); cursor: pointer; font-size: 11px; font-weight: 700; }
+.fact-check-tools[open] > summary { margin-bottom: 14px; }
 .fact-check-tools h3 { margin: 0; font-family: var(--serif); font-size: 15px; font-weight: 600; }
 .fact-check-tools .panel-description { min-height: 0; margin-bottom: 10px; }
 .model-signal { margin: 8px 0; color: #294d40; font-size: 10px; font-weight: 700; }
@@ -165,6 +167,8 @@ textarea::placeholder { color: #98a39e; }
 .prediction-score { color: #64746d; font-family: var(--mono); font-size: 9px; white-space: nowrap; }
 .fact-check-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; background: #f1f5f2; }
 .fact-check-summary-label { color: #294d40; font-size: 10px; font-weight: 700; }
+.assessment-citations { display: grid; gap: 6px; margin: 10px 0; padding: 10px 12px; border-left: 2px solid var(--green); background: #f7f8f3; font-size: 10px; }
+.assessment-citations a { color: var(--green-dark); overflow-wrap: anywhere; }
 .fact-check-card { margin-top: 8px; padding: 11px 12px; border: 1px solid #e1e5de; background: #fffefa; }
 .fact-check-publisher { color: #74837c; font-family: var(--mono); font-size: 8px; overflow-wrap: anywhere; }
 .fact-check-title { margin: 6px 0; font-family: var(--serif); font-size: 14px; font-weight: 600; line-height: 1.4; }

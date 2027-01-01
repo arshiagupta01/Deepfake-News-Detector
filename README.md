@@ -31,7 +31,7 @@ For in-app reviews, enable the Google Fact Check Tools API in a Google Cloud pro
 $env:GOOGLE_FACT_CHECK_API_KEY = "YOUR_API_KEY"
 ```
 
-Restrict the key to the Fact Check Tools API. Do not commit the key. Google returns publisher-created reviews and ratings. The app displays them as source material and does not normalize ratings or present an app-generated truth verdict. A related-text score is a rough lexical match, not a relevance, truth, or model-confidence score.
+Restrict the key to the Fact Check Tools API. Do not commit the key. Google returns publisher-created reviews and ratings. The app only summarizes a rating as supporting or contradicting when at least two distinct publishers reviewed an exact normalized claim-text match and their recognized ratings agree. Conflicts, ambiguous ratings, one-source results, and non-exact matches produce no assessment. This is a conservative summary of publisher opinions, not independent verification or a guarantee of truth; open each cited review. The related-text score is not a relevance, truth, or model-confidence score.
 
 ## Validate
 

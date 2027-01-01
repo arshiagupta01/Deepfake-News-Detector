@@ -23,6 +23,7 @@ class FactCheckTests(unittest.TestCase):
         self.assertEqual(result["result_count"], 0)
         self.assertTrue(result["search_url"].endswith("/sample%20claim"))
         self.assertEqual(result["evidence_assessment"], "inconclusive")
+        self.assertEqual(result["evidence_verdict"]["status"], "unavailable")
         self.assertIn("inconclusive", result["disclaimer"].lower())
 
     def test_maps_publisher_rating_and_deduplicates_review_url(self):
@@ -52,6 +53,7 @@ class FactCheckTests(unittest.TestCase):
 
         self.assertEqual(result["result_count"], 1)
         self.assertEqual(result["results"][0]["rating"], "Mostly false")
+        self.assertEqual(result["results"][0]["rating_category"], "contradicts_claim")
         self.assertEqual(result["results"][0]["publisher"], "Example Fact Check")
         self.assertEqual(result["results"][0]["url"], "https://example.org/review")
         self.assertEqual(get.call_args.kwargs["params"]["query"], "claim headline")
@@ -69,7 +71,8 @@ class FactCheckTests(unittest.TestCase):
         self.assertEqual(result["result_count"], 0)
         self.assertFalse(result["fallback"])
         self.assertEqual(result["evidence_assessment"], "inconclusive")
-        self.assertIn("does not decide", result["disclaimer"])
+        self.assertEqual(result["evidence_verdict"]["status"], "insufficient_evidence")
+        self.assertIn("not independent verification", result["disclaimer"])
 
     def test_provider_timeout_is_reported_as_unavailable(self):
         with patch.dict(os.environ, {"GOOGLE_FACT_CHECK_API_KEY": "unit-test-key"}):
@@ -147,6 +150,82 @@ class NewsSearchTests(unittest.TestCase):
 
 
 class EvidenceAssessmentTests(unittest.TestCase):
+    def test_summary_requires_two_distinct_publishers_and_exact_claim_matches(self):
+        reviews = [
+            {
+                "publisher": "Publisher One",
+                "publisher_site": "one.example",
+                "rating_category": "supports_claim",
+                "match": {"level": "exact"},
+                "url": "https://one.example/review",
+            },
+            {
+                "publisher": "Publisher Two",
+                "publisher_site": "two.example",
+                "rating_category": "supports_claim",
+                "match": {"level": "exact"},
+                "url": "https://two.example/review",
+            },
+        ]
+
+        result = server._summarize_publisher_reviews(reviews)
+
+        self.assertEqual(result["status"], "supports_claim")
+        self.assertEqual(result["independent_publishers"], 2)
+        self.assertEqual(result["review_urls"], [review["url"] for review in reviews])
+
+        one_publisher_only = server._summarize_publisher_reviews(
+            [reviews[0], {**reviews[0], "url": "https://one.example/another-review"}]
+        )
+        self.assertEqual(one_publisher_only["status"], "insufficient_evidence")
+
+    def test_disagreeing_publisher_ratings_produce_conflicting_assessment(self):
+        reviews = [
+            {
+                "publisher": "Publisher One",
+                "publisher_site": "one.example",
+                "rating_category": "supports_claim",
+                "match": {"level": "exact"},
+                "url": "https://one.example/review",
+            },
+            {
+                "publisher": "Publisher Two",
+                "publisher_site": "two.example",
+                "rating_category": "contradicts_claim",
+                "match": {"level": "exact"},
+                "url": "https://two.example/review",
+            },
+        ]
+
+        self.assertEqual(
+            server._summarize_publisher_reviews(reviews)["status"],
+            "conflicting",
+        )
+
+    def test_unknown_rating_and_non_exact_match_are_not_used(self):
+        reviews = [
+            {
+                "publisher": "Publisher One",
+                "publisher_site": "one.example",
+                "rating_category": None,
+                "match": {"level": "exact"},
+                "url": "https://one.example/review",
+            },
+            {
+                "publisher": "Publisher Two",
+                "publisher_site": "two.example",
+                "rating_category": "supports_claim",
+                "match": {"level": "strong"},
+                "url": "https://two.example/review",
+            },
+        ]
+
+        result = server._summarize_publisher_reviews(reviews)
+
+        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertEqual(result["independent_publishers"], 0)
+        self.assertEqual(result["review_urls"], [])
+
     def test_publisher_rating_is_shown_without_app_verdict(self):
         response = Mock()
         response.raise_for_status.return_value = None
