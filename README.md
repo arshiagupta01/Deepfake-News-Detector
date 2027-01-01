@@ -2,7 +2,7 @@
 
 A local evidence-grounded machine-learning demo. It retrieves live news headlines from GDELT, searches Wikipedia for passages related to a user-submitted claim, then uses a pretrained natural-language-inference (NLI) model to compare each passage with the claim. It displays the model's per-passage signals and links to the sources. It can also search publisher fact-check reviews.
 
-This is not a definitive truth detector. A model signal is not proof; retrieval can miss relevant context, Wikipedia may be incomplete or outdated, and the model can make mistakes. Check cited sources directly, especially for current or high-impact claims.
+This is not a definitive truth detector. A model signal is not proof; retrieval can miss relevant context, Wikipedia may be incomplete or outdated, and the model can make mistakes. No result is marked as verified fact by the app. Check cited sources directly, especially for current or high-impact claims.
 
 ## Run locally
 

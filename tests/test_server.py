@@ -186,6 +186,18 @@ class EvidenceAssessmentTests(unittest.TestCase):
 
 
 class MlEvidenceTests(unittest.TestCase):
+    def test_evidence_standard_never_marks_result_as_verified_fact(self):
+        strong = server._evidence_standard(["entailment", "entailment", "neutral"])
+        limited = server._evidence_standard(["entailment", "neutral"])
+        conflicting = server._evidence_standard(["entailment", "contradiction"])
+
+        self.assertEqual(strong["status"], "multiple_supporting_passages")
+        self.assertEqual(limited["status"], "limited_support")
+        self.assertEqual(conflicting["status"], "conflicting")
+        self.assertFalse(strong["verified_as_fact"])
+        self.assertFalse(limited["verified_as_fact"])
+        self.assertFalse(conflicting["verified_as_fact"])
+
     def test_signal_aggregation_requires_consistent_evidence(self):
         self.assertEqual(server._aggregate_model_signals(["neutral", "entailment"]), "support_signal")
         self.assertEqual(

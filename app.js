@@ -204,6 +204,17 @@ function renderMlResult(result) {
   summary.append(label, model);
   mlResult.append(summary);
 
+  const standard = result.evidence_standard;
+  if (standard) {
+    const verification = document.createElement("p");
+    verification.className = "analysis-disclaimer";
+    verification.textContent =
+      `Evidence standard: ${standard.status.replaceAll("_", " ")} ` +
+      `(${standard.support_count} supporting, ${standard.contradiction_count} contradicting, ` +
+      `${standard.neutral_count} neutral passages). Not verified as fact.`;
+    mlResult.append(verification);
+  }
+
   result.evidence.forEach((item, index) => {
     const card = document.createElement("article");
     card.className = "fact-check-card";

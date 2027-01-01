@@ -209,6 +209,31 @@ def _aggregate_model_signals(signals: list[str]) -> str:
     return "inconclusive"
 
 
+def _evidence_standard(signals: list[str]) -> dict[str, object]:
+    support_count = signals.count("entailment")
+    contradiction_count = signals.count("contradiction")
+    neutral_count = signals.count("neutral")
+
+    if contradiction_count and support_count:
+        status = "conflicting"
+    elif support_count >= 2:
+        status = "multiple_supporting_passages"
+    elif support_count == 1:
+        status = "limited_support"
+    elif contradiction_count:
+        status = "contradicting_evidence"
+    else:
+        status = "insufficient"
+
+    return {
+        "status": status,
+        "support_count": support_count,
+        "contradiction_count": contradiction_count,
+        "neutral_count": neutral_count,
+        "verified_as_fact": False,
+    }
+
+
 @app.post("/api/verify")
 def verify_claim(request: VerifyRequest):
     evidence = _retrieve_wikipedia_evidence(request.claim)
@@ -216,9 +241,10 @@ def verify_claim(request: VerifyRequest):
         return {
             "claim": request.claim,
             "assessment": "inconclusive",
+            "evidence_standard": _evidence_standard([]),
             "model": NLI_MODEL_ID,
             "evidence": [],
-            "disclaimer": "Wikipedia search returned no usable evidence. This is inconclusive, not a finding that the claim is true or false.",
+            "disclaimer": "Wikipedia returned no usable evidence. This is inconclusive and does not establish that the claim is true or false.",
         }
 
     tokenizer, model, device = _load_nli_model()
@@ -259,9 +285,10 @@ def verify_claim(request: VerifyRequest):
     return {
         "claim": request.claim,
         "assessment": _aggregate_model_signals(signals),
+        "evidence_standard": _evidence_standard(signals),
         "model": NLI_MODEL_ID,
         "evidence": evidence,
-        "disclaimer": "An experimental NLI model compared this claim with short Wikipedia extracts. Its output is a model signal, not a verified verdict; search coverage, context, and model errors can affect results. Open the sources and check them directly.",
+        "disclaimer": "The app does not verify facts. This experimental model only compares the wording of retrieved passages with the claim. No result is a factual verdict; search coverage, source quality, context, and model errors can affect it. Open and verify every source directly.",
     }
 
 
